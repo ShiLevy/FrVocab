@@ -1,0 +1,357 @@
+const KEY = "mots.words.v1";
+const view = document.getElementById("view");
+
+// ---------- storage ----------
+const split = s => s.split(";").map(x => x.trim()).filter(Boolean);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+function starterWords() {
+  return STARTER_WORDS.map(([topic, fr, en, gender, emoji, family, syn, ant]) => ({
+    id: newId(), topic, fr, en, gender, emoji, photo: "",
+    family: split(family), syn: split(syn), ant: split(ant),
+    interval: 0, ease: 2.5, due: 0,
+  }));
+}
+
+let words;
+try { words = JSON.parse(localStorage.getItem(KEY)); } catch { words = null; }
+if (!Array.isArray(words)) words = starterWords();
+
+// Words saved before subjects existed: give them one and add the new starter words.
+if (words.length && words.every(w => w.topic === undefined)) {
+  const starters = new Map(starterWords().map(w => [w.fr, w]));
+  words.forEach(w => {
+    w.topic = starters.get(w.fr)?.topic || "";
+    starters.delete(w.fr);
+  });
+  words.push(...starters.values());
+}
+
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(words));
+    return true;
+  } catch {
+    alert("Could not save: storage is full or blocked. Try removing some photos.");
+    return false;
+  }
+}
+
+// ---------- helpers ----------
+// All text goes through textContent / text nodes, so word data is never parsed as HTML.
+function h(tag, props = {}, ...children) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...children.filter(c => c !== null && c !== false && c !== undefined));
+  return el;
+}
+
+function speak(text) {
+  if (!("speechSynthesis" in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "fr-FR";
+  u.rate = 0.9;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+const TOPIC_KEY = "mots.topic";
+let topic = localStorage.getItem(TOPIC_KEY) || ""; // "" means all subjects
+let practice = []; // ids of words being practised ahead of schedule
+
+const topics = () => [...new Set(words.map(w => w.topic).filter(Boolean))].sort();
+const inTopic = () => words.filter(w => !topic || w.topic === topic);
+const dueWords = () => inTopic().filter(w => w.due <= Date.now()).sort((a, b) => a.due - b.due);
+
+function topicPicker() {
+  const select = h("select", { onchange: () => {
+    topic = select.value;
+    localStorage.setItem(TOPIC_KEY, topic);
+    practice = [];
+    studyView();
+  } },
+    h("option", { value: "" }, `All subjects (${words.length})`),
+    ...topics().map(t => h("option", { value: t }, `${t} (${words.filter(w => w.topic === t).length})`)));
+  select.value = topic;
+  return h("label", {}, "Subject", select);
+}
+
+function updateCount() {
+  document.getElementById("due-count").textContent = `${dueWords().length} to review`;
+}
+
+// ---------- the four press-to-see options ----------
+const HINTS = [
+  { key: "family", label: "👪 Word family" },
+  { key: "synant", label: "↔️ Synonyms & opposites" },
+  { key: "gender", label: "🎨 Gender colour" },
+  { key: "picture", label: "🖼️ Picture" },
+];
+
+const hasHint = (w, key) => ({
+  family: w.family.length > 0,
+  synant: w.syn.length + w.ant.length > 0,
+  gender: Boolean(w.gender),
+  picture: Boolean(w.photo || w.emoji),
+})[key];
+
+function hintContent(w, key, hideMeanings) {
+  const show = t => (hideMeanings ? t.replace(/\s*\(.*?\)/g, "") : t);
+  if (key === "family") return w.family.map(t => h("p", {}, show(t)));
+  if (key === "synant") return [
+    w.syn.length ? h("p", {}, "Same: " + w.syn.map(show).join(", ")) : null,
+    w.ant.length ? h("p", {}, "Opposite: " + w.ant.map(show).join(", ")) : null,
+  ];
+  if (key === "gender") return [h("p", { className: w.gender },
+    w.gender === "m" ? "Masculine: un / le" : "Feminine: une / la")];
+  return [w.photo
+    ? h("img", { src: w.photo, alt: "Picture for this word" })
+    : h("div", { className: "emoji" }, w.emoji)];
+}
+
+// Builds the hint buttons. onGender(shown) lets the card colour the word.
+function hintBar(w, keys, onGender, hideMeanings = false) {
+  const panels = h("div");
+  const open = {};
+  const buttons = HINTS.filter(x => keys.includes(x.key)).map(({ key, label }) => {
+    const button = h("button", { type: "button", disabled: !hasHint(w, key) }, label);
+    button.setAttribute("aria-pressed", "false");
+    button.onclick = () => {
+      if (open[key]) {
+        open[key].remove();
+        delete open[key];
+      } else {
+        const title = label.slice(label.indexOf(" ") + 1);
+        open[key] = h("section", { className: "panel" }, h("h3", {}, title), ...hintContent(w, key, hideMeanings).filter(Boolean));
+        panels.append(open[key]);
+      }
+      button.setAttribute("aria-pressed", String(Boolean(open[key])));
+      if (key === "gender") onGender(Boolean(open[key]));
+    };
+    return button;
+  });
+  return h("div", {}, h("div", { className: "hints" }, ...buttons), panels);
+}
+
+// ---------- study ----------
+let mode = "write"; // "write": guess the French word, "read": guess the English meaning
+
+function studyView() {
+  updateCount();
+  const modes = h("div", { className: "row" }, ...[["write", "Guess in French"], ["read", "Guess in English"]].map(([id, label]) => {
+    const b = h("button", { type: "button", onclick: () => { mode = id; studyView(); } }, label);
+    b.setAttribute("aria-pressed", String(mode === id));
+    return b;
+  }));
+
+  const pool = inTopic();
+  // A subject that no longer has any word falls back to all subjects.
+  if (topic && !pool.length) {
+    topic = "";
+    return studyView();
+  }
+  const due = dueWords()[0];
+  const word = due || pool.find(w => w.id === practice[0]);
+  if (!word) {
+    const next = pool.length ? new Date(Math.min(...pool.map(w => w.due))) : null;
+    view.replaceChildren(topicPicker(), modes, h("div", { className: "card" },
+      h("p", { className: "word" }, pool.length ? "Bravo ! 🎉" : "No words yet"),
+      h("p", { className: "muted" }, next ? `Next review: ${next.toLocaleString()}` : "Add your first word."),
+      pool.length ? h("button", { type: "button", className: "primary", onclick: () => {
+        practice = pool.map(w => w.id).sort(() => Math.random() - 0.5);
+        studyView();
+      } }, "Practise anyway") : null));
+    return;
+  }
+
+  const wordLine = h("p", { className: "word" });
+  let genderShown = false;
+  let revealed = false;
+  const paint = () => {
+    const french = mode === "read" || revealed;
+    // The article is hidden until asked for, so it does not give the gender away.
+    wordLine.textContent = french ? (revealed || genderShown ? withArticle(word) : word.fr) : word.en;
+    wordLine.className = "word " + (genderShown ? word.gender : "");
+  };
+  const onGender = shown => { genderShown = shown; paint(); };
+
+  const hints = h("div");
+  const result = h("div");
+  const controls = h("div");
+
+  function reveal(message, ok) {
+    revealed = true;
+    genderShown = false;
+    paint();
+    result.replaceChildren(
+      h("p", { className: "verdict " + (ok ? "right" : "wrong") }, ok ? "✅ Right!" : "❌ Wrong"),
+      h("p", {}, message),
+      h("p", { className: "answer" }, `${withArticle(word)} — ${word.en}`));
+    // All options, with meanings, are available once the answer is shown.
+    hints.replaceChildren(hintBar(word, HINTS.map(x => x.key), onGender));
+    if (mode === "write") speak(withArticle(word));
+    controls.replaceChildren(h("div", { className: "row" },
+      ...[["again", "Again"], ["good", "Good"], ["easy", "Easy"]].map(([grade, label]) =>
+        h("button", { type: "button", className: grade === (ok ? "good" : "again") ? "primary" : "", onclick: () => {
+          // Practising early only changes the schedule if the word was forgotten.
+          if (due || grade === "again") Object.assign(word, schedule(word, grade));
+          if (practice[0] === word.id) practice.shift();
+          save();
+          studyView();
+        } }, label))));
+  }
+
+  const french = mode === "write";
+  hints.append(french
+    ? hintBar(word, ["picture"], onGender)
+    : hintBar(word, HINTS.map(x => x.key), onGender, true));
+  const input = h("input", {
+    placeholder: french ? "Type it in French" : "Type the meaning in English",
+    autocomplete: "off", autocapitalize: "off", spellcheck: false, lang: french ? "fr" : "en",
+  });
+  controls.append(h("form", { onsubmit: e => {
+    e.preventDefault();
+    if (!input.value.trim()) return;
+    const { ok, message } = (french ? checkAnswer : checkMeaning)(input.value, word);
+    reveal(message, ok);
+  } }, input, h("div", { className: "row" },
+    h("button", { type: "submit", className: "primary" }, "Check"),
+    h("button", { type: "button", onclick: () => reveal("", false) }, "I don’t know"))));
+  paint();
+  const listen = mode === "read"
+    ? h("button", { type: "button", onclick: () => speak(withArticle(word)) }, "🔊 Listen")
+    : null;
+  view.replaceChildren(topicPicker(), modes, h("div", { className: "card" }, wordLine, listen, result), controls, hints);
+}
+
+// ---------- word list ----------
+function wordsView() {
+  updateCount();
+  const search = h("input", { type: "search", placeholder: "Search a word or subject" });
+  const list = h("ul", { className: "list" });
+  const fill = () => {
+    const q = search.value.trim().toLowerCase();
+    list.replaceChildren(...words
+      .filter(w => (w.fr + " " + w.en + " " + (w.topic || "")).toLowerCase().includes(q))
+      .sort((a, b) => a.fr.localeCompare(b.fr, "fr"))
+      .map(w => h("li", {},
+        h("span", {}, h("strong", {}, withArticle(w)), h("br"), h("span", { className: "muted" }, w.topic ? `${w.en} · ${w.topic}` : w.en)),
+        h("button", { type: "button", onclick: () => addView(w) }, "Edit"))));
+  };
+  search.oninput = fill;
+  fill();
+
+  const file = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: importBackup });
+  view.replaceChildren(search, list,
+    h("div", { className: "row" },
+      h("button", { type: "button", onclick: exportBackup }, "Save backup"),
+      h("button", { type: "button", onclick: () => file.click() }, "Restore backup")),
+    file);
+}
+
+function exportBackup() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(words)], { type: "application/json" }));
+  h("a", { href: url, download: "mots-backup.json" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Adds the backup's words to the current ones; a word with the same id is replaced.
+async function importBackup(event) {
+  try {
+    const data = JSON.parse(await event.target.files[0].text());
+    const valid = w => w && ["id", "fr", "en"].every(k => typeof w[k] === "string")
+      && ["family", "syn", "ant"].every(k => Array.isArray(w[k]));
+    if (!Array.isArray(data) || !data.every(valid)) throw new Error("bad file");
+    const byId = new Map(words.map(w => [w.id, w]));
+    data.forEach(w => byId.set(w.id, w));
+    words = [...byId.values()];
+    save();
+    wordsView();
+  } catch {
+    alert("That file is not a Mots backup.");
+  }
+}
+
+// ---------- add / edit ----------
+// Shrinks a photo so that many of them fit in the phone's storage.
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 480 / Math.max(img.width, img.height));
+  const canvas = h("canvas", { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
+  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.75);
+}
+
+function addView(existing) {
+  updateCount();
+  const w = existing || { topic, fr: "", en: "", gender: "", emoji: "", photo: "", family: [], syn: [], ant: [] };
+  let photo = w.photo;
+
+  const field = (label, value, extra = {}) => {
+    const input = h("input", { value, autocomplete: "off", ...extra });
+    return [input, h("label", {}, label, input)];
+  };
+  const [fr, frRow] = field("French word (without le / la)", w.fr, { required: true, lang: "fr", autocapitalize: "off" });
+  const [en, enRow] = field("English meaning", w.en, { required: true });
+  const gender = h("select", {}, ...[["", "Not a noun"], ["m", "Masculine (le)"], ["f", "Feminine (la)"]]
+    .map(([value, label]) => h("option", { value }, label)));
+  gender.value = w.gender;
+  const [family, familyRow] = field("Word family (separate with ;)", w.family.join("; "));
+  const [syn, synRow] = field("Synonyms (separate with ;)", w.syn.join("; "));
+  const [ant, antRow] = field("Opposites (separate with ;)", w.ant.join("; "));
+  const [emoji, emojiRow] = field("Picture: an emoji", w.emoji);
+  const [subject, subjectRow] = field("Subject (pick one or type a new one)", w.topic || "");
+  subject.setAttribute("list", "topic-list");
+  const topicList = h("datalist", { id: "topic-list" }, ...topics().map(t => h("option", { value: t })));
+
+  const preview = h("div", { className: "panel" });
+  const showPhoto = () => {
+    preview.hidden = !photo;
+    preview.replaceChildren(...(photo ? [
+      h("img", { src: photo, alt: "Chosen photo" }),
+      h("div", { className: "row" }, h("button", { type: "button", onclick: () => { photo = ""; file.value = ""; showPhoto(); } }, "Remove photo")),
+    ] : []));
+  };
+  const file = h("input", { type: "file", accept: "image/*", onchange: async () => {
+    if (!file.files[0]) return;
+    try { photo = await shrink(file.files[0]); showPhoto(); }
+    catch { alert("That image could not be read."); }
+  } });
+  showPhoto();
+
+  const form = h("form", { onsubmit: e => {
+    e.preventDefault();
+    const data = {
+      topic: subject.value.trim(),
+      fr: fr.value.trim().replace(ARTICLE_PREFIX, ""), en: en.value.trim(), gender: gender.value,
+      emoji: emoji.value.trim(), photo,
+      family: split(family.value), syn: split(syn.value), ant: split(ant.value),
+    };
+    if (!data.fr || !data.en) return;
+    const before = words.slice();
+    const entry = { interval: 0, ease: 2.5, due: 0, ...existing, ...data, id: existing ? existing.id : newId() };
+    words = existing ? words.map(x => (x === existing ? entry : x)) : [...words, entry];
+    if (save()) wordsView(); else words = before;
+  } },
+    frRow, enRow, subjectRow, topicList, h("label", {}, "Gender", gender), familyRow, synRow, antRow, emojiRow,
+    h("label", {}, "Picture: or your own photo", file), preview,
+    h("div", { className: "row" },
+      h("button", { type: "submit", className: "primary" }, existing ? "Save changes" : "Add word"),
+      existing ? h("button", { type: "button", onclick: () => {
+        if (!confirm(`Delete “${w.fr}”?`)) return;
+        words = words.filter(x => x !== existing);
+        save();
+        wordsView();
+      } }, "Delete") : null));
+
+  view.replaceChildren(form);
+  window.scrollTo(0, 0);
+}
+
+const ARTICLE_PREFIX = /^(le |la |l['’]|un |une )/i;
+
+// ---------- navigation ----------
+const tabs = { study: studyView, words: wordsView, add: () => addView() };
+document.querySelectorAll("nav button").forEach(b => { b.onclick = () => tabs[b.dataset.tab](); });
+studyView();
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
