@@ -1,7 +1,7 @@
 // Offline support: use the network when possible, the saved copy otherwise.
-const CACHE = "mots-v3";
+const CACHE = "mots-v4";
 const FILES = [
-  "./", "index.html", "styles.css", "words.js", "words-1.js", "words-2.js", "words-3.js", "words-4.js", "words-5.js", "words-6.js", "words-7.js", "sentences.js", "conjugate.js", "logic.js", "app.js",
+  "./", "index.html", "styles.css", "words.js", "words-1.js", "words-2.js", "words-3.js", "words-4.js", "words-5.js", "words-6.js", "words-7.js", "sentences.js", "conjugate.js", "logic.js", "practice.js", "app.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",
 ];
 

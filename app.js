@@ -438,7 +438,7 @@ function addView(existing) {
 const ARTICLE_PREFIX = /^(le |la |les |l['’]|un |une |des )/i;
 
 // ---------- navigation ----------
-const tabs = { study: studyView, words: wordsView, add: () => addView() };
+const tabs = { study: studyView, verbs: practiceView, words: wordsView, add: () => addView() };
 document.querySelectorAll("nav button").forEach(b => { b.onclick = () => tabs[b.dataset.tab](); });
 studyView();
 

@@ -5,6 +5,7 @@ A French vocabulary app that can be installed on a phone (PWA) and works offline
 - Type your guess in French or English and see if it is right or wrong
 - About 2,300 built-in everyday words, 10 new ones a day
 - Spaced repetition, with a subject filter
+- A Verbs screen to practise conjugation (code in `practice.js`)
 - Press-to-see options: word family, synonyms and opposites, gender colour, picture,
   example sentence (essential verbs and food) and verb conjugation in six tenses
 

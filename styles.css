@@ -59,7 +59,7 @@ nav {
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
   background: var(--card); border-top: 1px solid var(--line);
 }
-nav button { flex: 1; max-width: 170px; margin: 0 auto; }
+nav button { flex: 1; max-width: 170px; margin: 0 auto; padding: 8px 2px; white-space: nowrap; }
 
 .panel select { margin: 4px 0 8px; }
 .panel table { width: 100%; border-collapse: collapse; }
