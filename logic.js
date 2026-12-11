@@ -20,11 +20,16 @@ function schedule(card, grade, now = Date.now()) {
 // "l'arbre", "la pomme", "chaud"
 function withArticle(word) {
   if (!word.gender) return word.fr;
-  if (/^[aeiouyàâéèêëîïôûh]/i.test(word.fr)) return "l’" + word.fr; // wrong for aspirated h (le héros)
-  return (word.gender === "m" ? "le " : "la ") + word.fr;
+  if (word.gender === "p") return "les " + word.fr;
+  const elides = /^[aeiouàâéèêëîïôûœh]/i.test(word.fr) && !NO_ELISION.test(word.fr);
+  if (elides) return "l’" + word.fr;
+  return { m: "le ", f: "la ", b: "le/la " }[word.gender] + word.fr;
 }
 
-const ARTICLE = /^(le |la |l'|un |une )/;
+// Words that keep "le" / "la": aspirated h, and a few others.
+const NO_ELISION = /^(héros|haricot|honte|haine|hauteur|hibou|hasard|hanche|hache|harpe|hamster|hausse|huit|onze)/i;
+
+const ARTICLE = /^(le\/la |le |la |les |l'|un |une |des )/;
 const clean = s => s.trim().toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ");
 const noAccents = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 
@@ -41,7 +46,7 @@ function checkAnswer(typed, word) {
       : { ok: false, message: "Not quite." };
   }
   if (word.gender) {
-    const wrong = word.gender === "m" ? ["la", "une"] : ["le", "un"];
+    const wrong = { m: ["la", "une", "les", "des"], f: ["le", "un", "les", "des"], b: ["les", "des"], p: ["le", "la", "un", "une"] }[word.gender];
     if (wrong.includes(article)) return { ok: false, message: "Right word, wrong gender." };
     if (!article) return { ok: true, message: "Correct! Try adding the article next time." };
   }

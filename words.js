@@ -1,29 +1,5 @@
-// Starter words: [subject, french, english, gender, emoji, word family, synonyms, opposites]
-// Gender is "m" or "f" for nouns, "" otherwise. Lists are separated by ";".
-const STARTER_WORDS = [
-  ["Food", "pomme", "apple", "f", "🍎", "pommier (apple tree); compote de pommes (stewed apples)", "", ""],
-  ["Nature", "fleur", "flower", "f", "🌸", "fleuriste (florist); fleurir (to bloom); fleuri (in bloom)", "", ""],
-  ["Home", "maison", "house", "f", "🏠", "maisonnette (small house)", "demeure (dwelling); logement (housing)", ""],
-  ["Home", "livre", "book", "m", "📖", "livret (booklet); librairie (bookshop)", "bouquin (book, informal)", ""],
-  ["Nature", "soleil", "sun", "m", "☀️", "ensoleillé (sunny); parasol (parasol)", "", "lune (moon)"],
-  ["Time", "jour", "day", "m", "📅", "journée (daytime); journal (newspaper); bonjour (hello)", "", "nuit (night)"],
-  ["Animals", "chien", "dog", "m", "🐶", "chienne (female dog); chiot (puppy)", "toutou (doggy)", ""],
-  ["Home", "clé", "key", "f", "🔑", "porte-clés (key ring); clavier (keyboard)", "", ""],
-  ["Nature", "arbre", "tree", "m", "🌳", "arbuste (shrub); arboré (planted with trees)", "", ""],
-  ["Travel", "voiture", "car", "f", "🚗", "voiturier (valet)", "auto (car); bagnole (car, informal)", ""],
-  ["Describing", "chaud", "hot", "", "🔥", "chaleur (heat); chauffer (to heat); chauffage (heating)", "brûlant (burning)", "froid (cold)"],
-  ["Describing", "grand", "big, tall", "", "🦒", "grandir (to grow); grandeur (size, greatness)", "vaste (vast); immense (huge)", "petit (small)"],
-  ["Feelings", "heureux", "happy", "", "😊", "bonheur (happiness); heureusement (fortunately)", "content (glad); joyeux (joyful)", "malheureux (unhappy); triste (sad)"],
-  ["Food", "manger", "to eat", "", "🍽️", "mangeoire (feeding trough); mangeable (edible)", "se nourrir (to feed oneself)", "jeûner (to fast)"],
-  ["Home", "ouvrir", "to open", "", "📂", "ouverture (opening); ouvert (open); ouvre-boîte (can opener)", "", "fermer (to close)"],
-  ["Food", "pain", "bread", "m", "🍞", "boulanger (baker); boulangerie (bakery); grille-pain (toaster)", "", ""],
-  ["Food", "fromage", "cheese", "m", "🧀", "fromagerie (cheese shop); fromager (cheesemonger)", "", ""],
-  ["Animals", "chat", "cat", "m", "🐱", "chaton (kitten); chatte (female cat)", "minou (kitty)", ""],
-  ["Animals", "oiseau", "bird", "m", "🐦", "oisillon (chick)", "", ""],
-  ["Animals", "poisson", "fish", "m", "🐟", "poissonnier (fishmonger); poissonnerie (fish shop)", "", ""],
-  ["Travel", "train", "train", "m", "🚆", "traîner (to drag); entraîner (to train, to coach)", "", ""],
-  ["Travel", "valise", "suitcase", "f", "🧳", "mallette (briefcase)", "bagage (luggage)", ""],
-  ["Travel", "avion", "plane", "m", "✈️", "aviation (aviation)", "aéroplane (aeroplane, old-fashioned)", ""],
-  ["Feelings", "triste", "sad", "", "😢", "tristesse (sadness); attrister (to sadden)", "malheureux (unhappy)", "joyeux (joyful)"],
-  ["Feelings", "peur", "fear", "f", "😨", "peureux (fearful); apeuré (frightened)", "crainte (dread)", "courage (courage)"],
-];
+// Built-in word library. Each words-*.js file adds subjects with addWords().
+// One word per line: french|english|gender|emoji|word family|synonyms|opposites
+// Gender: m, f, b (le or la), p (plural), empty if not a noun. Lists use ";".
+const LIBRARY = [];
+const addWords = (topic, text) => LIBRARY.push([topic, text.trim().split("\n")]);

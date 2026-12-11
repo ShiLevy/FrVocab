@@ -5,28 +5,34 @@ const view = document.getElementById("view");
 const split = s => s.split(";").map(x => x.trim()).filter(Boolean);
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-function starterWords() {
-  return STARTER_WORDS.map(([topic, fr, en, gender, emoji, family, syn, ant]) => ({
-    id: newId(), topic, fr, en, gender, emoji, photo: "",
-    family: split(family), syn: split(syn), ant: split(ant),
-    interval: 0, ease: 2.5, due: 0,
+// rank is the position inside the subject, so new words are mixed across subjects.
+function libraryWords() {
+  return LIBRARY.flatMap(([topic, lines]) => lines.map((line, rank) => {
+    const [fr, en, gender = "", emoji = "", family = "", syn = "", ant = ""] = line.split("|").map(x => x.trim());
+    return {
+      id: `lib:${fr}:${gender}`, topic, rank, fr, en, gender, emoji, photo: "",
+      family: split(family), syn: split(syn), ant: split(ant),
+      interval: 0, ease: 2.5, due: 0,
+    };
   }));
+}
+
+// Adds the built-in words once. Words already saved keep their progress and edits.
+const LIB_KEY = "mots.library";
+const LIB_VERSION = "2000";
+function addLibrary(saved) {
+  const have = new Set(saved.map(w => w.fr.toLowerCase()));
+  return [...saved, ...libraryWords().filter(w => !have.has(w.fr.toLowerCase()))];
 }
 
 let words;
 try { words = JSON.parse(localStorage.getItem(KEY)); } catch { words = null; }
-if (!Array.isArray(words)) words = starterWords();
-
-// Words saved before subjects existed: give them one and add the new starter words.
-if (words.length && words.every(w => w.topic === undefined)) {
-  const starters = new Map(starterWords().map(w => [w.fr, w]));
-  words.forEach(w => {
-    w.topic = starters.get(w.fr)?.topic || "";
-    starters.delete(w.fr);
-  });
-  words.push(...starters.values());
-}
-
+if (!Array.isArray(words)) words = libraryWords();
+else if (localStorage.getItem(LIB_KEY) !== LIB_VERSION) words = addLibrary(words);
+try {
+  localStorage.setItem(KEY, JSON.stringify(words));
+  localStorage.setItem(LIB_KEY, LIB_VERSION);
+} catch { /* save() reports storage problems later */ }
 function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify(words));
@@ -60,7 +66,29 @@ let practice = []; // ids of words being practised ahead of schedule
 
 const topics = () => [...new Set(words.map(w => w.topic).filter(Boolean))].sort();
 const inTopic = () => words.filter(w => !topic || w.topic === topic);
-const dueWords = () => inTopic().filter(w => w.due <= Date.now()).sort((a, b) => a.due - b.due);
+const NEW_PER_DAY = 10;
+const NEW_KEY = "mots.new";
+const today = () => new Date().toDateString();
+
+// How many new words were started today, and any extra ones asked for.
+function newToday() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NEW_KEY));
+    if (saved && saved.date === today()) return saved;
+  } catch { /* start the day again */ }
+  return { date: today(), used: 0, extra: 0 };
+}
+const setNewToday = change => localStorage.setItem(NEW_KEY, JSON.stringify({ ...newToday(), ...change }));
+
+const isNew = w => w.due === 0;
+const newWords = () => inTopic().filter(isNew).sort((a, b) => (a.rank ?? -1) - (b.rank ?? -1));
+
+// Reviews first, then today's share of new words.
+function dueWords() {
+  const reviews = inTopic().filter(w => !isNew(w) && w.due <= Date.now()).sort((a, b) => a.due - b.due);
+  const { used, extra } = newToday();
+  return [...reviews, ...newWords().slice(0, Math.max(0, NEW_PER_DAY + extra - used))];
+}
 
 function topicPicker() {
   const select = h("select", { onchange: () => {
@@ -102,7 +130,7 @@ function hintContent(w, key, hideMeanings) {
     w.ant.length ? h("p", {}, "Opposite: " + w.ant.map(show).join(", ")) : null,
   ];
   if (key === "gender") return [h("p", { className: w.gender },
-    w.gender === "m" ? "Masculine: un / le" : "Feminine: une / la")];
+    { m: "Masculine: un / le", f: "Feminine: une / la", b: "Both: un or une", p: "Plural: les / des" }[w.gender])];
   return [w.photo
     ? h("img", { src: w.photo, alt: "Picture for this word" })
     : h("div", { className: "emoji" }, w.emoji)];
@@ -152,12 +180,18 @@ function studyView() {
   const due = dueWords()[0];
   const word = due || pool.find(w => w.id === practice[0]);
   if (!word) {
-    const next = pool.length ? new Date(Math.min(...pool.map(w => w.due))) : null;
+    const upcoming = pool.filter(w => !isNew(w)).map(w => w.due);
+    const next = upcoming.length ? new Date(Math.min(...upcoming)) : null;
     view.replaceChildren(topicPicker(), modes, h("div", { className: "card" },
       h("p", { className: "word" }, pool.length ? "Bravo ! 🎉" : "No words yet"),
-      h("p", { className: "muted" }, next ? `Next review: ${next.toLocaleString()}` : "Add your first word."),
-      pool.length ? h("button", { type: "button", className: "primary", onclick: () => {
-        practice = pool.map(w => w.id).sort(() => Math.random() - 0.5);
+      h("p", { className: "muted" }, next ? `Next review: ${next.toLocaleString()}` : pool.length ? "" : "Add your first word."),
+      newWords().length ? h("div", { className: "row" }, h("button", { type: "button", className: "primary", onclick: () => {
+        const { used, extra } = newToday();
+        setNewToday({ extra: Math.max(extra, used - NEW_PER_DAY) + NEW_PER_DAY });
+        studyView();
+      } }, `Learn ${Math.min(NEW_PER_DAY, newWords().length)} new words`)) : null,
+      pool.some(w => !isNew(w)) ? h("button", { type: "button", onclick: () => {
+        practice = pool.filter(w => !isNew(w)).map(w => w.id).sort(() => Math.random() - 0.5);
         studyView();
       } }, "Practise anyway") : null));
     return;
@@ -193,6 +227,7 @@ function studyView() {
       ...[["again", "Again"], ["good", "Good"], ["easy", "Easy"]].map(([grade, label]) =>
         h("button", { type: "button", className: grade === (ok ? "good" : "again") ? "primary" : "", onclick: () => {
           // Practising early only changes the schedule if the word was forgotten.
+          if (isNew(word)) setNewToday({ used: newToday().used + 1 });
           if (due || grade === "again") Object.assign(word, schedule(word, grade));
           if (practice[0] === word.id) practice.shift();
           save();
@@ -228,12 +263,14 @@ function wordsView() {
   updateCount();
   const search = h("input", { type: "search", placeholder: "Search a word or subject" });
   const list = h("ul", { className: "list" });
+  const count = h("p", { className: "muted" });
   const fill = () => {
     const q = search.value.trim().toLowerCase();
-    list.replaceChildren(...words
+    const found = words
       .filter(w => (w.fr + " " + w.en + " " + (w.topic || "")).toLowerCase().includes(q))
-      .sort((a, b) => a.fr.localeCompare(b.fr, "fr"))
-      .map(w => h("li", {},
+      .sort((a, b) => a.fr.localeCompare(b.fr, "fr"));
+    count.textContent = found.length > 100 ? `Showing 100 of ${found.length}: search to find more.` : `${found.length} words`;
+    list.replaceChildren(...found.slice(0, 100).map(w => h("li", {},
         h("span", {}, h("strong", {}, withArticle(w)), h("br"), h("span", { className: "muted" }, w.topic ? `${w.en} · ${w.topic}` : w.en)),
         h("button", { type: "button", onclick: () => addView(w) }, "Edit"))));
   };
@@ -241,7 +278,7 @@ function wordsView() {
   fill();
 
   const file = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: importBackup });
-  view.replaceChildren(search, list,
+  view.replaceChildren(search, count, list,
     h("div", { className: "row" },
       h("button", { type: "button", onclick: exportBackup }, "Save backup"),
       h("button", { type: "button", onclick: () => file.click() }, "Restore backup")),
@@ -292,7 +329,7 @@ function addView(existing) {
   };
   const [fr, frRow] = field("French word (without le / la)", w.fr, { required: true, lang: "fr", autocapitalize: "off" });
   const [en, enRow] = field("English meaning", w.en, { required: true });
-  const gender = h("select", {}, ...[["", "Not a noun"], ["m", "Masculine (le)"], ["f", "Feminine (la)"]]
+  const gender = h("select", {}, ...[["", "Not a noun"], ["m", "Masculine (le)"], ["f", "Feminine (la)"], ["b", "Both (le or la)"], ["p", "Plural (les)"]]
     .map(([value, label]) => h("option", { value }, label)));
   gender.value = w.gender;
   const [family, familyRow] = field("Word family (separate with ;)", w.family.join("; "));
@@ -347,7 +384,7 @@ function addView(existing) {
   window.scrollTo(0, 0);
 }
 
-const ARTICLE_PREFIX = /^(le |la |l['’]|un |une )/i;
+const ARTICLE_PREFIX = /^(le |la |les |l['’]|un |une |des )/i;
 
 // ---------- navigation ----------
 const tabs = { study: studyView, words: wordsView, add: () => addView() };
