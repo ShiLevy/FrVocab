@@ -107,22 +107,67 @@ function updateCount() {
   document.getElementById("due-count").textContent = `${dueWords().length} to review`;
 }
 
-// ---------- the four press-to-see options ----------
+// ---------- the press-to-see options ----------
 const HINTS = [
   { key: "family", label: "👪 Word family" },
   { key: "synant", label: "↔️ Synonyms & opposites" },
   { key: "gender", label: "🎨 Gender colour" },
   { key: "picture", label: "🖼️ Picture" },
+  { key: "sentence", label: "💬 In a sentence" },
+  { key: "conjugation", label: "🔤 Conjugation" },
 ];
+
+// The word's own sentence if it has one, otherwise the built-in one.
+function sentenceFor(w) {
+  if (w.sentence) return [w.sentence, w.sentenceEn || ""];
+  const built = SENTENCES[isVerb(w) ? "verbs" : "words"][w.fr];
+  return built || null;
+}
+
+// Hides the marked word. Returns null when it cannot be found, so nothing is given away.
+function blankOut(sentence, word) {
+  if (/\[.+?\]/.test(sentence)) return sentence.replace(/\[.+?\]/g, "____");
+  const at = sentence.toLowerCase().indexOf(word.toLowerCase());
+  return at < 0 ? null : sentence.slice(0, at) + "____" + sentence.slice(at + word.length);
+}
+
+function sentenceContent(w, hideMeanings, blank) {
+  const [french, english] = sentenceFor(w);
+  if (blank) {
+    const gapped = blankOut(french, w.fr);
+    return [gapped ? h("p", { lang: "fr" }, gapped) : null, h("p", { className: "muted" }, english)];
+  }
+  const plain = french.replace(/[\[\]]/g, "");
+  return [
+    h("p", { lang: "fr" }, plain),
+    hideMeanings ? null : h("p", { className: "muted" }, english),
+    h("button", { type: "button", onclick: () => speak(plain) }, "🔊 Listen"),
+  ];
+}
+
+function conjugationContent(w) {
+  const tenses = conjugate(w.fr);
+  const table = h("table");
+  const select = h("select", { onchange: () => fill() }, ...Object.keys(tenses).map(t => h("option", { value: t }, t)));
+  select.setAttribute("aria-label", "Tense");
+  const fill = () => table.replaceChildren(...tenses[select.value].map(([person, form]) =>
+    h("tr", {}, h("th", {}, person), h("td", { lang: "fr" }, form))));
+  fill();
+  return [select, table];
+}
 
 const hasHint = (w, key) => ({
   family: w.family.length > 0,
   synant: w.syn.length + w.ant.length > 0,
   gender: Boolean(w.gender),
   picture: Boolean(w.photo || w.emoji),
+  sentence: Boolean(sentenceFor(w)),
+  conjugation: isVerb(w) && Boolean(conjugate(w.fr)),
 })[key];
 
-function hintContent(w, key, hideMeanings) {
+function hintContent(w, key, hideMeanings, blank) {
+  if (key === "sentence") return sentenceContent(w, hideMeanings, blank);
+  if (key === "conjugation") return conjugationContent(w);
   const show = t => (hideMeanings ? t.replace(/\s*\(.*?\)/g, "") : t);
   if (key === "family") return w.family.map(t => h("p", {}, show(t)));
   if (key === "synant") return [
@@ -137,7 +182,7 @@ function hintContent(w, key, hideMeanings) {
 }
 
 // Builds the hint buttons. onGender(shown) lets the card colour the word.
-function hintBar(w, keys, onGender, hideMeanings = false) {
+function hintBar(w, keys, onGender, hideMeanings = false, blank = false) {
   const panels = h("div");
   const open = {};
   const buttons = HINTS.filter(x => keys.includes(x.key)).map(({ key, label }) => {
@@ -149,7 +194,7 @@ function hintBar(w, keys, onGender, hideMeanings = false) {
         delete open[key];
       } else {
         const title = label.slice(label.indexOf(" ") + 1);
-        open[key] = h("section", { className: "panel" }, h("h3", {}, title), ...hintContent(w, key, hideMeanings).filter(Boolean));
+        open[key] = h("section", { className: "panel" }, h("h3", {}, title), ...hintContent(w, key, hideMeanings, blank).filter(Boolean));
         panels.append(open[key]);
       }
       button.setAttribute("aria-pressed", String(Boolean(open[key])));
@@ -237,7 +282,7 @@ function studyView() {
 
   const french = mode === "write";
   hints.append(french
-    ? hintBar(word, ["picture"], onGender)
+    ? hintBar(word, ["picture", "sentence"], onGender, true, true)
     : hintBar(word, HINTS.map(x => x.key), onGender, true));
   const input = h("input", {
     placeholder: french ? "Type it in French" : "Type the meaning in English",
@@ -340,6 +385,11 @@ function addView(existing) {
   subject.setAttribute("list", "topic-list");
   const topicList = h("datalist", { id: "topic-list" }, ...topics().map(t => h("option", { value: t })));
 
+  const [sentence, sentenceRow] = field("Sentence in French (put the word in [brackets])", w.sentence || "", { lang: "fr" });
+  const [sentenceEn, sentenceEnRow] = field("Sentence in English", w.sentenceEn || "");
+  const built = existing && !w.sentence ? sentenceFor(w) : null;
+  if (built) [sentence.value, sentenceEn.value] = built;
+
   const preview = h("div", { className: "panel" });
   const showPhoto = () => {
     preview.hidden = !photo;
@@ -359,6 +409,7 @@ function addView(existing) {
     e.preventDefault();
     const data = {
       topic: subject.value.trim(),
+      sentence: sentence.value.trim(), sentenceEn: sentenceEn.value.trim(),
       fr: fr.value.trim().replace(ARTICLE_PREFIX, ""), en: en.value.trim(), gender: gender.value,
       emoji: emoji.value.trim(), photo,
       family: split(family.value), syn: split(syn.value), ant: split(ant.value),
@@ -369,7 +420,7 @@ function addView(existing) {
     words = existing ? words.map(x => (x === existing ? entry : x)) : [...words, entry];
     if (save()) wordsView(); else words = before;
   } },
-    frRow, enRow, subjectRow, topicList, h("label", {}, "Gender", gender), familyRow, synRow, antRow, emojiRow,
+    frRow, enRow, subjectRow, topicList, h("label", {}, "Gender", gender), familyRow, synRow, antRow, sentenceRow, sentenceEnRow, emojiRow,
     h("label", {}, "Picture: or your own photo", file), preview,
     h("div", { className: "row" },
       h("button", { type: "submit", className: "primary" }, existing ? "Save changes" : "Add word"),

@@ -60,3 +60,9 @@ nav {
   background: var(--card); border-top: 1px solid var(--line);
 }
 nav button { flex: 1; max-width: 170px; margin: 0 auto; }
+
+.panel select { margin: 4px 0 8px; }
+.panel table { width: 100%; border-collapse: collapse; }
+.panel th, .panel td { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+.panel th { font-weight: 400; color: var(--muted); width: 35%; }
+.panel button { margin-top: 6px; }
