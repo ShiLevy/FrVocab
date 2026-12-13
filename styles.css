@@ -66,3 +66,7 @@ nav button { flex: 1; max-width: 170px; margin: 0 auto; padding: 8px 2px; white-
 .panel th, .panel td { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--line); }
 .panel th { font-weight: 400; color: var(--muted); width: 35%; }
 .panel button { margin-top: 6px; }
+
+textarea { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font: inherit; color: var(--text); }
+label.opt { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 0; color: var(--text); font-size: 1rem; }
+label.opt input { width: auto; min-height: 0; margin: 0; }
