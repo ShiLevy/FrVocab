@@ -197,11 +197,7 @@ litre|litre|m|🧴
 
 addWords("Common expressions", `
 à peu près|approximately
-à propos|by the way
 à partir de|starting from
-à cause de|because of
-grâce à|thanks to
-au lieu de|instead of
 en train de|in the middle of doing
 en retard|running late||⏰|||en avance (early)
 en avance|ahead of time|||||en retard (late)
@@ -210,28 +206,14 @@ tout à l'heure|in a moment, a moment ago
 de temps en temps|from time to time
 tout le temps|all the time
 d'habitude|usually||||d'ordinaire (ordinarily)
-par exemple|for example
-par contre|on the other hand
-en fait|actually
-en effet|indeed
-en général|in general
-de plus|moreover
-d'ailleurs|besides
-quand même|all the same
 n'importe quoi|anything, nonsense
 n'importe qui|anyone at all
-du coup|so, as a result
-bref|in short
 au moins|at least|||||au plus (at most)
 au plus|at most|||||au moins (at least)
 tout à fait|absolutely
 pas du tout|not at all
 à peine|barely
-sans doute|probably
 sûrement|surely|||sûr (sure)
-évidemment|obviously|||évident (obvious)
-heureusement|fortunately|||heureux (happy)||malheureusement (unfortunately)
-malheureusement|unfortunately|||||heureusement (fortunately)
 exactement|exactly|||exact (exact)
 complètement|completely|||complet (complete)
 simplement|simply|||simple (simple)

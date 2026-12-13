@@ -1,13 +1,4 @@
 addWords("Little words", `
-et|and
-ou|or||||soit
-mais|but||||
-donc|so, therefore|||||
-car|because (formal)||||parce que
-parce que|because
-si|if
-quand|when|||||
-comme|like, as
 que|that, which
 qui|who
 quoi|what
@@ -60,8 +51,6 @@ rarement|rarely|||rare (rare)||souvent (often)
 parfois|sometimes||||quelquefois (sometimes)
 déjà|already
 encore|still, again
-enfin|finally, at last
-aussi|also, too||||également (also)
 très|very
 trop|too much
 assez|enough
@@ -75,17 +64,10 @@ presque|almost
 environ|about, roughly
 seulement|only|||seul (alone)
 même|even, same
-surtout|especially
 vraiment|really|||vrai (true)
 peut-être|maybe
 bien sûr|of course
 d'accord|okay, agreed
-pourtant|yet, however
-cependant|however
-alors|then, so
-ensuite|next, afterwards||||puis (then)
-puis|then (after that)
-d'abord|first of all
 soudain|suddenly||||tout à coup (all at once)
 vite|quickly|||vitesse (speed)|rapidement (rapidly)|lentement (slowly)
 lentement|slowly|||lent (slow)||vite (quickly)
@@ -277,7 +259,6 @@ longtemps|a long time
 autrefois|in the past||||jadis (formerly)
 récemment|recently|||récent (recent)
 actuellement|currently|||actuel (current)
-désormais|from now on
 moment|moment|m||momentané (momentary)|instant (instant)
 instant|instant|m||instantané (instantaneous)
 période|period|f||périodique (periodic)

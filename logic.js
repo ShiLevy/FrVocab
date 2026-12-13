@@ -61,3 +61,11 @@ function checkMeaning(typed, word) {
     ? { ok: true, message: "" }
     : { ok: false, message: "If you meant the same thing, tap Good." };
 }
+
+// Finds a saved word with the same French spelling (ignoring case, article and apostrophe style).
+// `skip` is the word being edited, so it does not clash with itself.
+function findDuplicate(list, fr, skip) {
+  const key = s => clean(s).replace(/^(le\/la |le |la |les |l'|un |une |des )/, "");
+  const target = key(fr);
+  return target ? list.find(w => w !== skip && key(w.fr) === target) : undefined;
+}

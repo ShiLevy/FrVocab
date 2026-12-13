@@ -19,10 +19,15 @@ function libraryWords() {
 
 // Adds the built-in words once. Words already saved keep their progress and edits.
 const LIB_KEY = "mots.library";
-const LIB_VERSION = "2000";
+const LIB_VERSION = "2100";
 function addLibrary(saved) {
+  const lib = libraryWords();
+  // Built-in words that moved into Connectors follow the move; progress and other edits are kept.
+  const moved = new Set(lib.filter(w => w.topic === "Connectors").map(w => w.id));
+  const oldTopics = ["Little words", "Time", "Common expressions"];
+  saved.forEach(w => { if (moved.has(w.id) && oldTopics.includes(w.topic)) w.topic = "Connectors"; });
   const have = new Set(saved.map(w => w.fr.toLowerCase()));
-  return [...saved, ...libraryWords().filter(w => !have.has(w.fr.toLowerCase()))];
+  return [...saved, ...lib.filter(w => !have.has(w.fr.toLowerCase()))];
 }
 
 let words;
@@ -373,6 +378,7 @@ function addView(existing) {
     return [input, h("label", {}, label, input)];
   };
   const [fr, frRow] = field("French word (without le / la)", w.fr, { required: true, lang: "fr", autocapitalize: "off" });
+  fr.addEventListener("input", () => fr.setCustomValidity(""));
   const [en, enRow] = field("English meaning", w.en, { required: true });
   const gender = h("select", {}, ...[["", "Not a noun"], ["m", "Masculine (le)"], ["f", "Feminine (la)"], ["b", "Both (le or la)"], ["p", "Plural (les)"]]
     .map(([value, label]) => h("option", { value }, label)));
@@ -415,6 +421,12 @@ function addView(existing) {
       family: split(family.value), syn: split(syn.value), ant: split(ant.value),
     };
     if (!data.fr || !data.en) return;
+    const dup = findDuplicate(words, data.fr, existing);
+    if (dup) {
+      fr.setCustomValidity(`Already in your words (“${withArticle(dup)} · ${dup.en}”${dup.topic ? `, ${dup.topic}` : ""}). For a different meaning, add a hint like “${dup.fr} (other meaning)”.`);
+      fr.reportValidity();
+      return;
+    }
     const before = words.slice();
     const entry = { interval: 0, ease: 2.5, due: 0, ...existing, ...data, id: existing ? existing.id : newId() };
     words = existing ? words.map(x => (x === existing ? entry : x)) : [...words, entry];
