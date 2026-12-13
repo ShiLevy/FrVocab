@@ -93,6 +93,201 @@ const FIDE_LISTENING = [
   },
 ];
 
+const F_DATES = ["10 mars", "25 avril", "12 mai", "30 juin", "15 septembre", "8 octobre"];
+const F_TOWNS = ["Vevey", "Morges", "Yverdon", "Sion", "Bulle", "Nyon"];
+// True/false question: the statement is made true or false at random by the caller.
+const tf = (statement, truth) => ({ q: `Vrai ou faux ? ${statement}`, answer: truth ? "vrai" : "faux", options: ["vrai", "faux"] });
+const money = n => `${String(n).replace(/(\d)(\d{3})$/, "$1 $2")} francs`;
+
+// Reading templates return { title, text: [paragraphs], questions }.
+const FIDE_READING = [
+  function commune() {
+    const town = rand(F_TOWNS), expiry = rand(F_DATES), deadline = rand(F_DATES);
+    const days = rand([["mardi", "jeudi"], ["lundi", "mercredi"], ["mercredi", "vendredi"]]);
+    const photos = rand(["deux", "trois"]);
+    const claim = rand(["deux", "trois"]);
+    return {
+      title: "Lettre de la commune",
+      text: [
+        `Commune de ${town}. Contrôle des habitants.`,
+        "Madame, Monsieur,",
+        `Votre permis de séjour arrive à échéance le ${expiry}. Pour le renouveler, vous devez prendre rendez-vous à notre bureau avant le ${deadline}.`,
+        `Apportez votre passeport, ${photos} photos récentes et un justificatif de domicile. Le bureau est ouvert le ${days[0]} et le ${days[1]}, de 8 h à 11 h.`,
+        "Nous vous prions d'agréer, Madame, Monsieur, nos salutations distinguées.",
+      ],
+      questions: [
+        mc("Pourquoi la commune écrit-elle cette lettre ?", "pour le renouvellement du permis de séjour",
+          ["pour une amende de stationnement", "pour une invitation à une fête", "pour le paiement des impôts"]),
+        mc("Avant quelle date faut-il prendre rendez-vous ?", deadline, F_DATES),
+        mc("Quels jours le bureau est-il ouvert ?", `${days[0]} et ${days[1]}`,
+          ["lundi et mardi", "mardi et jeudi", "lundi et mercredi", "mercredi et vendredi", "jeudi et vendredi"]),
+        tf(`Il faut apporter ${claim} photos.`, claim === photos),
+      ],
+    };
+  },
+  function flatAd() {
+    const rooms = rand(["2", "3", "4"]), m2 = rand([48, 62, 75, 88]), town = rand(F_TOWNS);
+    const rent = rand([1350, 1480, 1620, 1750]), charges = rand([150, 200, 250]);
+    const date = rand(F_DATES), pets = rand([true, false]);
+    const totals = [1350, 1480, 1620, 1750].flatMap(r => [150, 200, 250].map(c => r + c));
+    return {
+      title: "Annonce d'appartement",
+      text: [
+        `À louer à ${town} : appartement de ${rooms} pièces, ${m2} m², avec balcon et cave.`,
+        `Loyer : ${money(rent)} par mois, plus ${charges} francs de charges. Libre dès le ${date}.`,
+        `${pets ? "Les petits animaux sont acceptés." : "Les animaux ne sont pas acceptés."} Visites uniquement sur rendez-vous, du lundi au vendredi après 18 h.`,
+      ],
+      questions: [
+        mc("Quelle est la surface de l'appartement ?", `${m2} m²`, [48, 62, 75, 88].map(x => `${x} m²`)),
+        mc("Combien faut-il payer par mois en tout ?", money(rent + charges), totals.map(money)),
+        mc("Quand peut-on visiter ?", "le soir, sur rendez-vous", ["le samedi matin", "sans rendez-vous", "le dimanche"]),
+        tf("On peut avoir un petit animal dans cet appartement.", pets),
+      ],
+    };
+  },
+  function school() {
+    const day = rand(F_DAYS), date = rand(F_DATES), [leave] = rand(F_TIMES), price = rand([15, 20, 25, 30]);
+    const extra = rand(["des vêtements de pluie", "de la crème solaire", "un sac à dos", "un pull chaud"]);
+    const meal = rand([true, false]);
+    const extras = ["des vêtements de pluie", "de la crème solaire", "un sac à dos", "un pull chaud"];
+    return {
+      title: "Mot de l'école",
+      text: [
+        "Chers parents,",
+        `La sortie de classe aura lieu le ${day} ${date}. Les élèves partent à ${leave} devant l'école et reviennent vers 17 h.`,
+        `Les enfants doivent apporter ${extra} et de bonnes chaussures. ${meal ? "Le repas de midi est offert par l'école." : "Chaque enfant apporte son pique-nique."}`,
+        `Le prix de la sortie est de ${price} francs, à donner à l'enseignante avant la sortie. Merci de signer le talon ci-dessous.`,
+      ],
+      questions: [
+        mc("À quelle heure part le groupe ?", leave, F_TIMES.map(t => t[0])),
+        mc("Que faut-il apporter en plus des chaussures ?", extra, extras),
+        mc("Combien coûte la sortie ?", `${price} francs`, [15, 20, 25, 30].map(p => `${p} francs`)),
+        tf("L'école offre le repas de midi.", meal),
+      ],
+    };
+  },
+  function job() {
+    const job = rand(["vendeur", "cuisinier", "agent d'entretien", "magasinier"]);
+    const pct = rand([50, 60, 80, 100]), town = rand(F_TOWNS), date = rand(F_DATES);
+    const needs = rand(["une première expérience", "le permis de conduire", "un certificat de capacité"]);
+    const lang = rand([true, false]);
+    return {
+      title: "Offre d'emploi",
+      text: [
+        `Nous cherchons un ${job} (${pct} %) pour notre équipe à ${town}.`,
+        `Vous avez ${needs}. ${lang ? "De bonnes connaissances d'allemand sont obligatoires." : "Des connaissances d'allemand sont un plus, mais pas obligatoires."}`,
+        `Nous offrons un travail du lundi au vendredi et une équipe sympathique. Envoyez votre CV avant le ${date}.`,
+      ],
+      questions: [
+        mc("Quel poste est proposé ?", job, ["vendeur", "cuisinier", "agent d'entretien", "magasinier"]),
+        mc("Quel est le taux de travail ?", `${pct} %`, [50, 60, 80, 100].map(p => `${p} %`)),
+        mc("Qu'est-ce qui est demandé ?", needs, ["une première expérience", "le permis de conduire", "un certificat de capacité", "un diplôme universitaire"]),
+        tf("Il faut obligatoirement parler allemand.", lang),
+      ],
+    };
+  },
+];
+
+// B2 reading: longer texts, formal register, reasons and consequences, opinions, and answers that need working out.
+const FIDE_READING_B2 = [
+  function waste() {
+    const town = rand(F_TOWNS), date = rand(F_DATES), day = rand(F_DAYS), deadline = rand(F_DATES);
+    const freq = rand(["toutes les deux semaines", "toutes les trois semaines"]);
+    const fine = rand([100, 150, 200]);
+    const freqs = ["toutes les semaines", "toutes les deux semaines", "toutes les trois semaines", "une fois par mois"];
+    return {
+      title: "Communiqué de la commune",
+      text: [
+        `Commune de ${town} : modification de la collecte des déchets verts.`,
+        `À partir du ${date}, la collecte des déchets verts, jusqu'ici hebdomadaire, n'aura plus lieu que ${freq}, le ${day} matin. `
+        + "Cette décision, prise par le conseil communal, vise à réduire les frais de transport, qui ont fortement augmenté depuis deux ans.",
+        `Les habitants qui produisent beaucoup de déchets de jardin pourront toutefois obtenir, sur demande, des sacs supplémentaires, à condition de s'inscrire avant le ${deadline}.`,
+        `La commune rappelle que les déchets déposés en dehors des jours prévus ne seront pas ramassés et que leur propriétaire s'expose à une amende de ${money(fine)}.`,
+      ],
+      questions: [
+        mc("Quelle est la raison de cette décision ?", "réduire les frais de transport",
+          ["protéger les jardins", "manque de personnel", "une demande des habitants"]),
+        mc("À quelle fréquence la collecte aura-t-elle lieu ?", freq, freqs),
+        mc("Que peuvent faire les habitants qui ont beaucoup de déchets ?", "s'inscrire à temps pour obtenir des sacs en plus",
+          ["payer une taxe plus élevée", "les apporter eux-mêmes à la déchetterie", "demander une collecte chaque jour"]),
+        mc("Quelle est l'amende en cas de dépôt un autre jour ?", money(fine), [100, 150, 200, 250].map(money)),
+        tf("Les déchets déposés un autre jour seront ramassés quand même.", false),
+      ],
+    };
+  },
+  function remote() {
+    const pct = rand([32, 41, 47, 55]), days = rand(["deux", "trois"]);
+    const name = rand(["Mme Perret", "Mme Chevalley", "Mme Aubry"]);
+    return {
+      title: "Article : le télétravail",
+      text: [
+        "Le télétravail : liberté ou piège ?",
+        `Depuis la pandémie, ${pct} % des salariés de la région travaillent au moins un jour par semaine à domicile. `
+        + "Les partisans de ce modèle mettent en avant le temps gagné sur les trajets et une meilleure conciliation entre vie privée et vie professionnelle.",
+        "Plusieurs spécialistes, en revanche, mettent en garde contre l'isolement et la difficulté de séparer le temps de travail du temps libre.",
+        `Pour ${name}, directrice des ressources humaines, « le télétravail n'est pas un droit, mais une marque de confiance ». `
+        + `Elle plaide pour un compromis : ${days} jours à la maison, le reste de la semaine au bureau, afin de garder le contact avec l'équipe.`,
+      ],
+      questions: [
+        mc("Quelle part des salariés fait du télétravail ?", `${pct} %`, [32, 41, 47, 55].map(p => `${p} %`)),
+        mc("Quel risque les spécialistes mentionnent-ils ?", "l'isolement et un travail sans limites",
+          ["une baisse des salaires", "un trajet plus long", "des problèmes de santé graves"]),
+        mc("Quelle est la position de la directrice ?", "elle préfère un système mixte",
+          ["elle refuse totalement le télétravail", "elle veut que tout le monde travaille à domicile", "elle n'a pas d'opinion"]),
+        mc("Combien de jours à la maison propose-t-elle ?", days, ["un", "deux", "trois", "quatre"]),
+        tf("Selon la directrice, le télétravail est un droit des salariés.", false),
+      ],
+    };
+  },
+  function insuranceLetter() {
+    const sent = rand(["12 novembre", "28 novembre", "3 décembre"]), months = rand(["deux", "trois"]);
+    return {
+      title: "Lettre d'une assurance",
+      text: [
+        "Madame, Monsieur,",
+        `Nous accusons réception de votre courrier du ${sent}, par lequel vous résiliez votre assurance ménage.`,
+        `Conformément à nos conditions générales, la résiliation n'est possible que pour la fin d'une année d'assurance, moyennant un préavis de ${months} mois. `
+        + "Votre contrat arrivant à échéance le 31 décembre, votre demande, parvenue trop tard, ne peut malheureusement pas être acceptée.",
+        "Votre contrat sera donc reconduit pour une année supplémentaire. Une résiliation immédiate n'est envisageable que si vous quittez la Suisse, ce que vous devriez alors attester par un justificatif.",
+        "Nous restons à votre disposition pour tout renseignement.",
+      ],
+      questions: [
+        mc("Pourquoi la demande est-elle refusée ?", "elle est arrivée après le délai de préavis",
+          ["il manque une signature", "le contrat est déjà terminé", "le client doit encore de l'argent"]),
+        mc("Que va-t-il se passer avec le contrat ?", "il sera prolongé d'un an",
+          ["il prendra fin le 31 décembre", "il sera annulé immédiatement", "il sera modifié par l'assurance"]),
+        mc("Dans quel cas pourrait-on résilier tout de suite ?", "si l'on quitte la Suisse",
+          ["si l'on change d'adresse en Suisse", "si l'on trouve une assurance moins chère", "si l'on est malade"]),
+        mc("Quel préavis est exigé ?", `${months} mois`, ["un mois", "deux mois", "trois mois", "six mois"]),
+      ],
+    };
+  },
+  function franchise() {
+    const fr = rand([300, 500, 1500]), spent = rand([1500, 2500, 3000]);
+    const total = fr + Math.min(700, Math.round((spent - fr) * 0.1));
+    const higher = rand([true, false]);
+    return {
+      title: "Assurance maladie",
+      text: [
+        "Comment fonctionne votre assurance maladie ?",
+        `Votre franchise annuelle est de ${money(fr)} : vous payez vous-même tous les frais médicaux jusqu'à ce montant. `
+        + "Au-delà, vous participez encore à hauteur de 10 % des frais (la quote-part), mais au maximum 700 francs par an.",
+        "Choisir une franchise plus élevée permet de réduire la prime mensuelle. En contrepartie, vous prenez le risque de devoir payer davantage en cas de maladie. "
+        + "Cette option convient donc surtout aux personnes rarement malades.",
+      ],
+      questions: [
+        mc("Que couvre la franchise ?", "les frais que l'on paie soi-même au début",
+          ["les frais dentaires", "les frais de l'assurance", "les médicaments uniquement"]),
+        mc(`Vous avez dépensé ${money(spent)} en frais médicaux dans l'année. Combien payez-vous en tout ?`, money(total),
+          [total + 100, total - 50, total + 250, fr, spent].map(money)),
+        tf(higher ? "Une franchise plus élevée réduit la prime mensuelle." : "Une franchise plus élevée augmente la prime mensuelle.", higher),
+        mc("Pour qui cette option convient-elle surtout ?", "pour les personnes rarement malades",
+          ["pour les personnes âgées", "pour les familles nombreuses", "pour les malades chroniques"]),
+      ],
+    };
+  },
+];
+
 // Writing tasks. Each check is a rough test of the text, not a grammar check.
 const GREETING = /^\s*(bonjour|madame|monsieur|cher|chère)/i;
 const CLOSING = /(cordialement|salutations|bien à vous|meilleures)/i;
@@ -147,8 +342,9 @@ const FIDE_WRITING = [
 
 // ---------- progress ----------
 function fideProgress() {
-  try { return { listening: { right: 0, total: 0 }, writing: 0, ...JSON.parse(localStorage.getItem(FIDE_KEY)) }; }
-  catch { return { listening: { right: 0, total: 0 }, writing: 0 }; }
+  const empty = { listening: { right: 0, total: 0 }, reading: { right: 0, total: 0 }, writing: 0, level: "B1" };
+  try { return { ...empty, ...JSON.parse(localStorage.getItem(FIDE_KEY)) }; }
+  catch { return empty; }
 }
 const saveFide = change => localStorage.setItem(FIDE_KEY, JSON.stringify({ ...fideProgress(), ...change }));
 
@@ -204,8 +400,69 @@ function fideView() {
       h("p", { className: "muted" }, "Practice for the French test. The listening details change every time.")),
     h("div", { className: "row" }, h("button", { type: "button", className: "primary", onclick: fideListening }, "🎧 Listening")),
     h("p", { className: "muted" }, l.total ? `${l.right} right out of ${l.total} questions so far` : "No listening questions yet"),
+    h("div", { className: "row" }, h("button", { type: "button", className: "primary", onclick: fideReading }, "📖 Reading")),
+    h("p", { className: "muted" }, p.reading.total ? `${p.reading.right} right out of ${p.reading.total} questions so far` : "No reading questions yet"),
     h("div", { className: "row" }, h("button", { type: "button", className: "primary", onclick: () => fideWriting() }, "✍️ Writing")),
     h("p", { className: "muted" }, p.writing ? `${p.writing} text${p.writing === 1 ? "" : "s"} checked so far` : "No writing tasks yet"));
+}
+
+// The question form shared by listening and reading. onChecked gets the number of right answers.
+function quizForm(questions, onChecked) {
+  const marks = questions.map(() => h("p", { className: "muted" }));
+  const check = h("button", { type: "submit", className: "primary" }, "Check my answers");
+  const form = h("form", {}, ...questions.map((q, i) => h("div", { className: "panel" },
+    h("h3", {}, `Question ${i + 1}`),
+    h("p", { lang: "fr" }, q.q),
+    ...q.options.map(o => h("label", { className: "opt" },
+      h("input", { type: "radio", name: `q${i}`, value: o }), h("span", { lang: "fr" }, o))),
+    marks[i])), h("div", { className: "row" }, check));
+  form.onsubmit = e => {
+    e.preventDefault();
+    let right = 0;
+    questions.forEach((q, i) => {
+      const picked = form.querySelector(`input[name="q${i}"]:checked`);
+      const ok = picked && picked.value === q.answer;
+      if (ok) right++;
+      marks[i].className = "verdict " + (ok ? "right" : "wrong");
+      marks[i].style.fontSize = "1rem";
+      marks[i].textContent = ok ? "✅ Right" : `❌ ${q.answer}`;
+    });
+    form.querySelectorAll("input").forEach(i => { i.disabled = true; });
+    check.disabled = true;
+    onChecked(right);
+  };
+  return form;
+}
+
+let lastReading = "";
+function fideReading() {
+  updateCount();
+  const level = fideProgress().level;
+  let ex;
+  for (let tries = 0; tries < 10; tries++) {
+    ex = rand(level === "B2" ? FIDE_READING_B2 : FIDE_READING)();
+    if (ex.title !== lastReading) break;
+  }
+  lastReading = ex.title;
+  const levelButton = name => h("button", { type: "button", ariaPressed: String(level === name),
+    onclick: () => { saveFide({ level: name }); fideReading(); } }, name);
+  const result = h("div");
+  const form = quizForm(ex.questions, right => {
+    const before = fideProgress().reading;
+    saveFide({ reading: { right: before.right + right, total: before.total + ex.questions.length } });
+    result.replaceChildren(
+      h("p", { className: "verdict" }, `${right} / ${ex.questions.length}`),
+      h("div", { className: "row" },
+        h("button", { type: "button", className: "primary", onclick: fideReading }, "Next text"),
+        h("button", { type: "button", onclick: fideView }, "Menu")));
+  });
+  view.replaceChildren(
+    h("div", { className: "row" }, levelButton("B1"), levelButton("B2")),
+    h("div", { className: "card" }, h("p", { className: "muted" }, `Reading ${level}`), h("p", { className: "word" }, ex.title),
+      h("p", { className: "muted" }, "Read the text, then answer. The text stays on screen.")),
+    h("section", { className: "panel" }, ...ex.text.map(p => h("p", { lang: "fr" }, p))),
+    form, result);
+  window.scrollTo(0, 0);
 }
 
 let lastListening = "";
@@ -230,30 +487,8 @@ function fideListening() {
   };
   label();
 
-  const marks = ex.questions.map(() => h("p", { className: "muted" }));
-  const form = h("form", {}, ...ex.questions.map((q, i) => h("div", { className: "panel" },
-    h("h3", {}, `Question ${i + 1}`),
-    h("p", { lang: "fr" }, q.q),
-    ...q.options.map(o => h("label", { className: "opt" },
-      h("input", { type: "radio", name: `q${i}`, value: o }), h("span", { lang: "fr" }, o))),
-    marks[i])));
-
   const result = h("div");
-  const check = h("button", { type: "submit", className: "primary" }, "Check my answers");
-  form.append(h("div", { className: "row" }, check));
-  form.onsubmit = e => {
-    e.preventDefault();
-    let right = 0;
-    ex.questions.forEach((q, i) => {
-      const picked = form.querySelector(`input[name="q${i}"]:checked`);
-      const ok = picked && picked.value === q.answer;
-      if (ok) right++;
-      marks[i].className = "verdict " + (ok ? "right" : "wrong");
-      marks[i].style.fontSize = "1rem";
-      marks[i].textContent = ok ? "✅ Right" : `❌ ${q.answer}`;
-    });
-    form.querySelectorAll("input").forEach(i => { i.disabled = true; });
-    check.disabled = true;
+  const form = quizForm(ex.questions, right => {
     const before = fideProgress().listening;
     saveFide({ listening: { right: before.right + right, total: before.total + ex.questions.length } });
     result.replaceChildren(
@@ -263,7 +498,7 @@ function fideListening() {
       h("div", { className: "row" },
         h("button", { type: "button", className: "primary", onclick: fideListening }, "Next exercise"),
         h("button", { type: "button", onclick: fideView }, "Menu")));
-  };
+  });
 
   view.replaceChildren(
     h("div", { className: "card" }, h("p", { className: "muted" }, "Listening"), h("p", { className: "word" }, ex.title),
