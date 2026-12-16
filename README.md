@@ -4,6 +4,7 @@ A French vocabulary app that can be installed on a phone (PWA) and works offline
 
 - Type your guess in French or English and see if it is right or wrong
 - About 2,500 built-in everyday words, 10 new ones a day
+- **Fill the gap**: complete a sentence with the missing word
 - Spaced repetition, with a subject filter
 - A Verbs screen to practise conjugation (code in `practice.js`)
 - A fide tab for B1 test practice: listening and writing (code in `fide.js`). Writing feedback uses Chrome's built-in AI when the browser has it

@@ -53,6 +53,19 @@ function checkAnswer(typed, word) {
   return { ok: true, message: "Correct!" };
 }
 
+// Compares a typed answer with the words missing from a sentence, e.g. ["ni", "ni"].
+function checkGap(typed, missing) {
+  const simple = s => clean(s).replace(/…|[,.!?]/g, " ").replace(/\s+/g, " ").trim();
+  const answer = simple(typed);
+  const accepted = [simple(missing.join(" "))];
+  // A word missing twice ("ni ... ni") may be typed once.
+  if (missing.length > 1 && new Set(missing.map(simple)).size === 1) accepted.push(simple(missing[0]));
+  if (accepted.includes(answer)) return { ok: true, message: "Correct!" };
+  return accepted.map(noAccents).includes(noAccents(answer))
+    ? { ok: false, message: "Almost: check the accents." }
+    : { ok: false, message: "Not quite. If your answer also fits, tap Good." };
+}
+
 // Compares a typed English meaning with any of the word's meanings ("big, tall").
 function checkMeaning(typed, word) {
   const simple = s => clean(s).replace(/\(.*?\)/g, "").replace(/^(to |the |a |an )/, "").replace(/[.!?]+$/, "").trim();

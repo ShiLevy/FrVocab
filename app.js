@@ -19,7 +19,7 @@ function libraryWords() {
 
 // Adds the built-in words once. Words already saved keep their progress and edits.
 const LIB_KEY = "mots.library";
-const LIB_VERSION = "2100";
+const LIB_VERSION = "2101";
 function addLibrary(saved) {
   const lib = libraryWords();
   // Built-in words that moved into Connectors follow the move; progress and other edits are kept.
@@ -89,10 +89,10 @@ const isNew = w => w.due === 0;
 const newWords = () => inTopic().filter(isNew).sort((a, b) => (a.rank ?? -1) - (b.rank ?? -1));
 
 // Reviews first, then today's share of new words.
-function dueWords() {
-  const reviews = inTopic().filter(w => !isNew(w) && w.due <= Date.now()).sort((a, b) => a.due - b.due);
+function dueWords(fits = () => true) {
+  const reviews = inTopic().filter(w => fits(w) && !isNew(w) && w.due <= Date.now()).sort((a, b) => a.due - b.due);
   const { used, extra } = newToday();
-  return [...reviews, ...newWords().slice(0, Math.max(0, NEW_PER_DAY + extra - used))];
+  return [...reviews, ...newWords().filter(fits).slice(0,Math.max(0, NEW_PER_DAY + extra - used))];
 }
 
 function topicPicker() {
@@ -134,6 +134,15 @@ function blankOut(sentence, word) {
   if (/\[.+?\]/.test(sentence)) return sentence.replace(/\[.+?\]/g, "____");
   const at = sentence.toLowerCase().indexOf(word.toLowerCase());
   return at < 0 ? null : sentence.slice(0, at) + "____" + sentence.slice(at + word.length);
+}
+
+// The sentence with its gap and the words that fill it, or null if there is none.
+function gapFor(w) {
+  const found = sentenceFor(w);
+  const gapped = found && blankOut(found[0], w.fr);
+  if (!gapped) return null;
+  const marked = [...found[0].matchAll(/\[(.+?)\]/g)].map(m => m[1]);
+  return { gapped, english: found[1], missing: marked.length ? marked : [w.fr], full: found[0].replace(/[\[\]]/g, "") };
 }
 
 function sentenceContent(w, hideMeanings, blank) {
@@ -211,11 +220,11 @@ function hintBar(w, keys, onGender, hideMeanings = false, blank = false) {
 }
 
 // ---------- study ----------
-let mode = "write"; // "write": guess the French word, "read": guess the English meaning
+let mode = "write"; // "write": guess the French word, "read": guess the English meaning, "gap": complete a sentence
 
 function studyView() {
   updateCount();
-  const modes = h("div", { className: "row" }, ...[["write", "Guess in French"], ["read", "Guess in English"]].map(([id, label]) => {
+  const modes = h("div", { className: "row" }, ...[["write", "Guess in French"], ["read", "Guess in English"], ["gap", "Fill the gap"]].map(([id, label]) => {
     const b = h("button", { type: "button", onclick: () => { mode = id; studyView(); } }, label);
     b.setAttribute("aria-pressed", String(mode === id));
     return b;
@@ -227,30 +236,41 @@ function studyView() {
     topic = "";
     return studyView();
   }
-  const due = dueWords()[0];
-  const word = due || pool.find(w => w.id === practice[0]);
+  // Fill the gap only asks words that have a sentence.
+  const fits = w => mode !== "gap" || Boolean(gapFor(w));
+  const usable = pool.filter(fits);
+  const fresh = newWords().filter(fits);
+  const due = dueWords(fits)[0];
+  const word = due || practice.map(id => usable.find(w => w.id === id)).find(Boolean);
   if (!word) {
-    const upcoming = pool.filter(w => !isNew(w)).map(w => w.due);
+    const upcoming = usable.filter(w => !isNew(w)).map(w => w.due);
     const next = upcoming.length ? new Date(Math.min(...upcoming)) : null;
     view.replaceChildren(topicPicker(), modes, h("div", { className: "card" },
-      h("p", { className: "word" }, pool.length ? "Bravo ! 🎉" : "No words yet"),
-      h("p", { className: "muted" }, next ? `Next review: ${next.toLocaleString()}` : pool.length ? "" : "Add your first word."),
-      newWords().length ? h("div", { className: "row" }, h("button", { type: "button", className: "primary", onclick: () => {
+      h("p", { className: "word" }, usable.length ? "Bravo ! 🎉" : pool.length ? "No sentences yet" : "No words yet"),
+      h("p", { className: "muted" }, next ? `Next review: ${next.toLocaleString()}`
+        : usable.length ? "" : pool.length ? "Pick another subject, or add a sentence in My words → Edit." : "Add your first word."),
+      fresh.length ? h("div", { className: "row" }, h("button", { type: "button", className: "primary", onclick: () => {
         const { used, extra } = newToday();
         setNewToday({ extra: Math.max(extra, used - NEW_PER_DAY) + NEW_PER_DAY });
         studyView();
-      } }, `Learn ${Math.min(NEW_PER_DAY, newWords().length)} new words`)) : null,
-      pool.some(w => !isNew(w)) ? h("button", { type: "button", onclick: () => {
-        practice = pool.filter(w => !isNew(w)).map(w => w.id).sort(() => Math.random() - 0.5);
+      } }, `Learn ${Math.min(NEW_PER_DAY, fresh.length)} new words`)) : null,
+      usable.some(w => !isNew(w)) ? h("button", { type: "button", onclick: () => {
+        practice = usable.filter(w => !isNew(w)).map(w => w.id).sort(() => Math.random() - 0.5);
         studyView();
       } }, "Practise anyway") : null));
     return;
   }
 
+  const gap = mode === "gap" ? gapFor(word) : null;
   const wordLine = h("p", { className: "word" });
   let genderShown = false;
   let revealed = false;
   const paint = () => {
+    if (gap) {
+      wordLine.textContent = revealed ? gap.full : gap.gapped;
+      wordLine.className = "sentence";
+      return;
+    }
     const french = mode === "read" || revealed;
     // The article is hidden until asked for, so it does not give the gender away.
     wordLine.textContent = french ? (revealed || genderShown ? withArticle(word) : word.fr) : word.en;
@@ -273,30 +293,32 @@ function studyView() {
     // All options, with meanings, are available once the answer is shown.
     hints.replaceChildren(hintBar(word, HINTS.map(x => x.key), onGender));
     if (mode === "write") speak(withArticle(word));
+    if (gap) speak(gap.full);
     controls.replaceChildren(h("div", { className: "row" },
       ...[["again", "Again"], ["good", "Good"], ["easy", "Easy"]].map(([grade, label]) =>
         h("button", { type: "button", className: grade === (ok ? "good" : "again") ? "primary" : "", onclick: () => {
           // Practising early only changes the schedule if the word was forgotten.
           if (isNew(word)) setNewToday({ used: newToday().used + 1 });
           if (due || grade === "again") Object.assign(word, schedule(word, grade));
-          if (practice[0] === word.id) practice.shift();
+          practice = practice.filter(id => id !== word.id);
           save();
           studyView();
         } }, label))));
   }
 
   const french = mode === "write";
-  hints.append(french
-    ? hintBar(word, ["picture", "sentence"], onGender, true, true)
+  hints.append(gap ? hintBar(word, ["picture"], onGender)
+    : french ? hintBar(word, ["picture", "sentence"], onGender, true, true)
     : hintBar(word, HINTS.map(x => x.key), onGender, true));
   const input = h("input", {
-    placeholder: french ? "Type it in French" : "Type the meaning in English",
-    autocomplete: "off", autocapitalize: "off", spellcheck: false, lang: french ? "fr" : "en",
+    placeholder: gap ? "Type the missing words" : french ? "Type it in French" : "Type the meaning in English",
+    autocomplete: "off", autocapitalize: "off", spellcheck: false, lang: french || gap ? "fr" : "en",
   });
   controls.append(h("form", { onsubmit: e => {
     e.preventDefault();
     if (!input.value.trim()) return;
-    const { ok, message } = (french ? checkAnswer : checkMeaning)(input.value, word);
+    const { ok, message } = gap ? checkGap(input.value, gap.missing)
+      : (french ? checkAnswer : checkMeaning)(input.value, word);
     reveal(message, ok);
   } }, input, h("div", { className: "row" },
     h("button", { type: "submit", className: "primary" }, "Check"),
@@ -305,7 +327,10 @@ function studyView() {
   const listen = mode === "read"
     ? h("button", { type: "button", onclick: () => speak(withArticle(word)) }, "🔊 Listen")
     : null;
-  view.replaceChildren(topicPicker(), modes, h("div", { className: "card" }, wordLine, listen, result), controls, hints);
+  view.replaceChildren(topicPicker(), modes, h("div", { className: "card" }, wordLine,
+    gap ? h("p", { className: "muted" }, gap.english) : null,
+    gap ? h("p", { className: "muted" }, `Missing word: ${word.en}`) : null,
+    listen, result), controls, hints);
 }
 
 // ---------- word list ----------
